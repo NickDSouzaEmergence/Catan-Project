@@ -1,0 +1,198 @@
+from board import catanBoard
+from player import *
+from heuristicAIPlayer import heuristicAIPlayer
+import numpy as np
+import queue
+import random
+import csv
+import time
+
+class catanAIGameHeadless:
+    def __init__(self, max_points: int = 10, seed: int | None = None):
+        self.board = catanBoard()
+        self.maxPoints = max_points
+        self.numPlayers = 4
+        self.gameOver = False
+
+        if seed is not None:
+            random.seed(seed)
+            np.random.seed(seed % (2**32 - 1))
+
+        self.diceStats = {k: 0 for k in range(2, 13)}
+        self.diceStats_list = []
+
+        self.playerQueue = queue.Queue(self.numPlayers)
+        self._init_players()
+        self._initial_setup()
+    
+    def _init_players(self):
+        colors = ['black', 'darkslateblue', 'magenta4', 'orange1']
+        for i in range(self.numPlayers):
+            name = f"player{i+1}"
+            p = heuristicAIPlayer(name, colors[i])
+            p.updateAI()
+            self.playerQueue.put(p)
+    
+    def _initial_setup(self):
+        plist = list(self.playerQueue.queue)
+
+        # forward placement
+        for p in plist:
+            p.initial_setup(self.board)
+
+        # reverse placement + starting resources
+        for p in reversed(plist):
+            p.initial_setup(self.board)
+            last_settlement = p.buildGraph['SETTLEMENTS'][-1]
+            for hex_id in self.board.boardGraph[last_settlement].adjacentHexList:
+                r = self.board.hexTileDict[hex_id].resource.type
+                if r != 'DESERT':
+                    p.resources[r] += 1
+
+    @staticmethod
+    def _roll2d6():
+        d1 = np.random.randint(1, 7)
+        d2 = np.random.randint(1, 7)
+        return d1 + d2
+
+    def _distribute_resources(self, diceRoll: int, currentPlayer):
+        if diceRoll == 7:
+            # robber heuristic owned by players
+            currentPlayer.heuristic_move_robber(self.board)
+            return
+
+        hexes = self.board.getHexResourceRolled(diceRoll)
+        for p in list(self.playerQueue.queue):
+            # settlements
+            for v in p.buildGraph['SETTLEMENTS']:
+                for h in self.board.boardGraph[v].adjacentHexList:
+                    if h in hexes and self.board.hexTileDict[h].robber is False:
+                        r = self.board.hexTileDict[h].resource.type
+                        p.resources[r] += 1
+            # cities
+            for v in p.buildGraph['CITIES']:
+                for h in self.board.boardGraph[v].adjacentHexList:
+                    if h in hexes and self.board.hexTileDict[h].robber is False:
+                        r = self.board.hexTileDict[h].resource.type
+                        p.resources[r] += 2
+
+    def _check_longest_road(self, p):
+        if p.maxRoadLength < 5:
+            return
+        longest = True
+        for q in list(self.playerQueue.queue):
+            if q is not p and q.maxRoadLength >= p.maxRoadLength:
+                longest = False
+                break
+        if longest and not p.longestRoadFlag:
+            # take it from previous holder if any
+            for q in list(self.playerQueue.queue):
+                if q.longestRoadFlag:
+                    q.longestRoadFlag = False
+                    q.victoryPoints -= 2
+                    break
+            p.longestRoadFlag = True
+            p.victoryPoints += 2
+
+    def _check_largest_army(self, p):
+        if p.knightsPlayed < 3:
+            return
+        largest = True
+        for q in list(self.playerQueue.queue):
+            if q is not p and q.knightsPlayed >= p.knightsPlayed:
+                largest = False
+                break
+        if largest and not p.largestArmyFlag:
+            for q in list(self.playerQueue.queue):
+                if q.largestArmyFlag:
+                    q.largestArmyFlag = False
+                    q.victoryPoints -= 2
+                    break
+            p.largestArmyFlag = True
+            p.victoryPoints += 2
+
+    # ---- PLAY ONE GAME HEADLESS ----
+    def play(self):
+        """
+        Runs a complete headless game.
+        Returns:
+            dict with winner name, turns, dice stats, and per-player VPs.
+        """
+        numTurns = 0
+        while not self.gameOver:
+            for curr in list(self.playerQueue.queue):
+                numTurns += 1
+
+                # turn upkeep
+                curr.updateDevCards()
+                curr.devCardPlayedThisTurn = False
+
+                # dice & resources
+                roll = self._roll2d6()
+                self.diceStats[roll] += 1
+                self.diceStats_list.append(roll)
+                self._distribute_resources(roll, curr)
+
+                # AI takes actions (build/trade/dev/robber decisions are internal)
+                curr.move(self.board)
+
+                # meta checks
+                self._check_longest_road(curr)
+                self._check_largest_army(curr)
+
+                # win?
+                if curr.victoryPoints >= self.maxPoints:
+                    self.gameOver = True
+                    winner = curr.name
+                    turns = int(numTurns / self.numPlayers)
+                    # assemble results
+                    res = {
+                        "winner": winner,
+                        "turns": turns,
+                        "dice_stats": dict(self.diceStats),
+                    }
+                    # attach per-player VPs
+                    for p in list(self.playerQueue.queue):
+                        res[f"{p.name}_vp"] = p.victoryPoints
+                    return res
+
+        # fallback (shouldn’t reach here)
+        return {"winner": None, "turns": None, "dice_stats": dict(self.diceStats)}
+
+# ---- Convenience: run a batch and write CSV ----
+def run_series(n_games=10, csv_path="results_headless.csv", master_seed=None, log_every=1):
+    if master_seed is not None:
+        random.seed(master_seed)
+        np.random.seed(master_seed % (2**32 - 1))
+
+    header = ["timestamp", "game_index", "winner", "turns"]
+    wrote_header = False
+
+    with open(csv_path, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=header)
+        # Will expand columns dynamically once we see first game's players
+        for i in range(1, n_games + 1):
+            g = catanAIGameHeadless()
+            res = g.play()
+
+            # extend header with per-player VP columns on first result
+            extra_keys = [k for k in res.keys() if k not in ("winner", "turns", "dice_stats")]
+            if not wrote_header:
+                w.fieldnames = header + extra_keys
+                w.writeheader()
+                wrote_header = True
+
+            row = {
+                "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+                "game_index": i,
+                "winner": res.get("winner"),
+                "turns": res.get("turns"),
+            }
+            for k in extra_keys:
+                row[k] = res.get(k)
+            w.writerow(row)
+
+            if log_every and i % log_every == 0:
+                print(f"[{i}/{n_games}] winner={res.get('winner')} turns={res.get('turns')}")
+
+    print(f"Saved {n_games} games to {csv_path}")
