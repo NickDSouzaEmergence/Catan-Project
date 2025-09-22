@@ -12,59 +12,88 @@ class heuristicAIPlayer(player):
     def updateAI(self): 
         self.isAI = True
         self.setupResources = [] #List to keep track of setup resources
-        #Initialize resources with just correct number needed for set up
-        self.resources = {'ORE':0, 'BRICK':4, 'WHEAT':2, 'WOOD':4, 'SHEEP':2} #Dictionary that keeps track of resource amounts
+        self.resources = {'ORE':0, 'BRICK':4, 'WHEAT':2, 'WOOD':4, 'SHEEP':2} # set like this for initial setup
+        self.setup_strategy = getattr(self, "setup_strategy", "default")
         print("Added new AI Player:", self.name)
 
 
-    #Function to build an initial settlement - just choose random spot for now
-    def initial_setup(self, board):
-        #Build random settlement
+
+    def initial_setup(self, board, strategy=None):
         possibleVertices = board.get_setup_settlements(self)
 
-        #Simple heuristic for choosing initial spot
+        strat = strategy or getattr(self, "setup_strategy", "default").lower()
+        
         diceRoll_expectation = {2:1, 3:2, 4:3, 5:4, 6:5, 8:5, 9:4, 10:3, 11:2, 12:1, None:0}
-        vertexValues = []
 
-        #Get the adjacent hexes for each hex
+        features = {}
+
         for v in possibleVertices.keys():
-            vertexNumValue = 0
-            resourcesAtVertex = []
-            #For each adjacent hex get its value and overall resource diversity for that vertex
-            for adjacentHex in board.boardGraph[v].adjacentHexList:
-                resourceType = board.hexTileDict[adjacentHex].resource.type
-                if(resourceType not in resourcesAtVertex):
-                    resourcesAtVertex.append(resourceType)
-                numValue = board.hexTileDict[adjacentHex].resource.num
-                vertexNumValue += diceRoll_expectation[numValue] #Add to total value of this vertex
+            prob_sum = 0
+            res_set = set()
+            for adj_hex in board.boardGraph[v].adjacentHexList:
+                rtype = board.hexTileDict[adj_hex].resource.type
+                if rtype != "DESERT":
+                    res_set.add(rtype)
+                num = board.hexTileDict[adj_hex].resource.num
+                prob_sum += diceRoll_expectation[num]
+            new_res_count = sum(1 for r in res_set if r not in getattr(self, "setupResources", []))
+            has_wheat = ("WHEAT" in res_set)
+            features[v] = {
+                "prob_sum": prob_sum,
+                "diversity": len(res_set),
+                "new_res_count": new_res_count,
+                "has_wheat": has_wheat,
+                "res_set": res_set,
+            }
+        
+        def score_default(f):
+            # prob + 2*diversity + 2.5*new_res_count
+            return f["prob_sum"] + 2*f["diversity"] + 2.5*f["new_res_count"]
+        
+        def score_production(f):
+            # pure production, diversity tiebreak
+            return f["prob_sum"] + 0.1*f["diversity"]
+        
+        def score_diveristy(f):
+            # heavy diversity, some production, value new resources
+            return 3*f["diversity"] + 0.5*f["prob_sum"] + 2*f["new_res_count"]
+        
+        def score_wheat(f):
+            # wheat bonus, then production
+            return (4 if f["has_wheat"] else 0) + 1*f["prob_sum"] + 2*f["new_res_count"] + 0.5*f["diversity"]
 
-            #basic heuristic for resource diversity
-            vertexNumValue += len(resourcesAtVertex)*2
-            for r in resourcesAtVertex:
-                if(r != 'DESERT' and r not in self.setupResources):
-                    vertexNumValue += 2.5 #Every new resource gets a bonus
-            
-            vertexValues.append(vertexNumValue)
-
-
-        vertexToBuild_index = vertexValues.index(max(vertexValues))
-        vertexToBuild = list(possibleVertices.keys())[vertexToBuild_index]
-
-        #Add to setup resources
+        scorers = {
+            "default": score_default,
+            "production": score_production,
+            "diversity": score_diveristy,
+            "wheat": score_wheat,
+        }
+        if strat == "random":
+            verts = list(possibleVertices.keys())
+            vertexToBuild = verts[np.random.randint(0, len(verts))]
+        else:
+            scorer = scorers.get(strat, score_default)
+            best_v, best_s = None, None
+            for v, f in features.items():
+                s = scorer(f)
+                if best_s is None or s > best_s:
+                    best_v, best_s = v, s
+            vertexToBuild = best_v
+        
         for adjacentHex in board.boardGraph[vertexToBuild].adjacentHexList:
             resourceType = board.hexTileDict[adjacentHex].resource.type
-            if(resourceType not in self.setupResources and resourceType != 'DESERT'):
+            if (resourceType not in self.setupResources and resourceType != "DESERT"):
                 self.setupResources.append(resourceType)
-
+        
         self.build_settlement(vertexToBuild, board)
-
-
-        #Build random road
         possibleRoads = board.get_setup_roads(self)
-        randomEdge = np.random.randint(0, len(possibleRoads.keys()))
-        self.build_road(list(possibleRoads.keys())[randomEdge][0], list(possibleRoads.keys())[randomEdge][1], board)
+        if possibleRoads:
+            edges = list(possibleRoads.keys())
+            idx = np.random.randint(0, len(edges))
+            a, b = edges[idx]
+            self.build_road(a, b, board)
 
-    
+
     def move(self, board):
         print("AI Player {} playing...".format(self.name))
         #Trade resources if there are excessive amounts of a particular resource
@@ -203,7 +232,7 @@ class heuristicAIPlayer(player):
             resourcesNeededDict['ORE'] = 3 - self.resources['ORE']
 
         if self.resources['WHEAT'] < 2:
-            resourcesNeededDict['ORE'] = 2 - self.resources['WHEAT']
+            resourcesNeededDict['WHEAT'] = 2 - self.resources['WHEAT']
 
         return resourcesNeededDict
 

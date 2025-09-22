@@ -8,7 +8,7 @@ import csv
 import time
 
 class catanAIGameHeadless:
-    def __init__(self, max_points: int = 10, seed: int | None = None):
+    def __init__(self, max_points: int = 10, seed: int | None = None, strategies=None):
         self.board = catanBoard()
         self.maxPoints = max_points
         self.numPlayers = 4
@@ -22,15 +22,20 @@ class catanAIGameHeadless:
         self.diceStats_list = []
 
         self.playerQueue = queue.Queue(self.numPlayers)
+        self.strategies = strategies or ["default"]*self.numPlayers
         self._init_players()
         self._initial_setup()
     
     def _init_players(self):
         colors = ['black', 'darkslateblue', 'magenta4', 'orange1']
+        allowed = {"default", "production", "diversity", "wheat", "random"}
         for i in range(self.numPlayers):
             name = f"player{i+1}"
             p = heuristicAIPlayer(name, colors[i])
             p.updateAI()
+            s = (self.strategies[i] if i < len(self.strategies) else "default")
+            s = (s or "default").lower()
+            p.setup_strategy = s if s in allowed else "default"
             self.playerQueue.put(p)
     
     def _initial_setup(self):
@@ -160,7 +165,7 @@ class catanAIGameHeadless:
         return {"winner": None, "turns": None, "dice_stats": dict(self.diceStats)}
 
 # ---- Convenience: run a batch and write CSV ----
-def run_series(n_games=10, csv_path="results_headless.csv", master_seed=None, log_every=1):
+def run_series(n_games=10, csv_path="results_headless.csv", master_seed=None, log_every=1, strategies=None):
     if master_seed is not None:
         random.seed(master_seed)
         np.random.seed(master_seed % (2**32 - 1))
@@ -172,7 +177,7 @@ def run_series(n_games=10, csv_path="results_headless.csv", master_seed=None, lo
         w = csv.DictWriter(f, fieldnames=header)
         # Will expand columns dynamically once we see first game's players
         for i in range(1, n_games + 1):
-            g = catanAIGameHeadless()
+            g = catanAIGameHeadless(strategies=strategies)
             res = g.play()
 
             # extend header with per-player VP columns on first result
