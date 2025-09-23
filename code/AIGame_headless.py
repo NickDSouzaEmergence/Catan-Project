@@ -25,6 +25,9 @@ class catanAIGameHeadless:
         self.strategies = strategies or ["default"]*self.numPlayers
         self._init_players()
         self._initial_setup()
+
+        self.last_progress_turn = 0
+        self.last_vp_snapshot = [0]*self.numPlayers
     
     def _init_players(self):
         colors = ['black', 'darkslateblue', 'magenta4', 'orange1']
@@ -161,6 +164,22 @@ class catanAIGameHeadless:
                         res[f"{p.name}_vp"] = p.victoryPoints
                     return res
 
+                current_vps = [p.victoryPoints for p in list(self.playerQueue.queue)]
+                if current_vps != self.last_vp_snapshot:
+                    self.last_progress_turn = numTurns
+                    self.last_vp_snapshot = current_vps
+
+                turns_since_progress = int(numTurns / self.numPlayers) - int(self.last_progress_turn / self.numPlayers)
+                if turns_since_progress >= 10:
+                    self.gameOver = True
+                    return {
+                        "winner": None,
+                        "turns": int(numTurns / self.numPlayers),
+                        "dice_stats": dict(self.diceStats),
+                    }
+                    for p in list(self.playerQueue.queue):
+                        res[f"{p.name}_vp"] = p.victoryPoints
+                    return res
         # fallback (shouldn’t reach here)
         return {"winner": None, "turns": None, "dice_stats": dict(self.diceStats)}
 

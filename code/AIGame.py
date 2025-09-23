@@ -9,6 +9,7 @@ import queue
 import numpy as np
 import sys, pygame
 import matplotlib.pyplot as plt
+import time
 
 #Class to implement an only AI
 class catanAIGame():
@@ -32,7 +33,18 @@ class catanAIGame():
         #Initialize boardview object
         self.boardView = catanGameView(self.board, self)
 
-        #Functiont to go through initial set up
+        wait_time = 30
+        start = time.time()
+        while time.time() - start < wait_time:
+            for event in pygame.event.get():
+                if event.type == pygame.QUIT:
+                    pygame.quit()
+                    sys.exit()
+            # Update the display so the window stays responsive
+            self.boardView.displayGameScreen()
+            pygame.time.delay(100)
+            
+        #Function to go through initial set up
         self.build_initial_settlements()
         self.playCatan()
 
@@ -57,13 +69,13 @@ class catanAIGame():
             pygame.event.pump()
             self.boardView.displayGameScreen()
 
-
         #Build Settlements and roads of each player reverse
         playerList.reverse()
         for player_i in playerList: 
             player_i.initial_setup(self.board)
             pygame.event.pump()
             self.boardView.displayGameScreen()
+
             
             print("Player {} starts with {} resources".format(player_i.name, len(player_i.setupResources)))
 

@@ -4,6 +4,7 @@
 from board import *
 from player import *
 import numpy as np
+import random
 
 #Class definition for an AI player
 class heuristicAIPlayer(player):
@@ -144,36 +145,59 @@ class heuristicAIPlayer(player):
         '''
         #Get list of robber spots
         robberHexDict = board.get_robber_spots()
-        
-        #Choose a hexTile with maximum adversary settlements
-        maxHexScore = 0 #Keep only the best hex to rob
+        maxHexScore = float("-inf")
+        best_hex = None
+        best_player = None
+
         for hex_ind, hexTile in robberHexDict.items():
             #Extract all 6 vertices of this hexTile
             vertexList = polygon_corners(board.flat, hexTile.hex)
 
             hexScore = 0 #Heuristic score for hexTile
-            playerToRob_VP = 0
-            playerToRob = None
+            playerToRob_VP = -1
+            candidate = None
             for vertex in vertexList:
                 playerAtVertex = board.boardGraph[vertex].state['Player']
                 if playerAtVertex == self:
                     hexScore -= self.victoryPoints
-                elif playerAtVertex != None: #There is an adversary on this vertex
-                    hexScore += playerAtVertex.visibleVictoryPoints
-                    #Find strongest other player at this hex, provided player has resources
-                    if playerAtVertex.visibleVictoryPoints >= playerToRob_VP and sum(playerAtVertex.resources.values()) > 0:
-                        playerToRob_VP = playerAtVertex.visibleVictoryPoints
-                        playerToRob = playerAtVertex
-                else:
-                    pass
-
-            if hexScore >= maxHexScore and playerToRob != None:
-                hexToRob_index = hex_ind
-                playerToRob_hex = playerToRob
+                elif playerAtVertex != None:
+                    if sum(playerAtVertex.resources.values()) > 0:
+                        hexScore += playerAtVertex.visibleVictoryPoints
+                        if playerAtVertex.visibleVictoryPoints >= playerToRob_VP:
+                            playerToRob_VP = playerAtVertex.visibleVictoryPoints
+                            candidate = playerAtVertex
+            if candidate is not None and hexScore >= maxHexScore:
                 maxHexScore = hexScore
-
-        return hexToRob_index, playerToRob_hex
-
+                best_hex = hex_ind
+                best_player = candidate
+            
+        if best_hex is not None:
+            return best_hex, best_player
+        
+        candidates = []
+        for hex_ind, hexTile in robberHexDict.items():
+            vertexList = polygon_corners(board.flat, hexTile.hex)
+            seen = set()
+            for vertex in vertexList:
+                p = board.boardGraph[vertex].state["Player"]
+                if p is not None and p is not self and p not in seen and sum(p.resources.values()) > 0:
+                    candidates.append((hex_ind, p))
+                    seen.add(p)
+        if candidates:
+            return random.choice(candidates)
+        
+        last_chance = []
+        for hex_ind, hexTile in robberHexDict.items():
+            vertexList = polygon_corners(board.flat, hexTile.hex)
+            for vertex in vertexList:
+                p = board.boardGraph[vertex].state["Player"]
+                if p is not None and p is not self:
+                    last_chance.append((hex_ind, p))
+        if last_chance:
+            return random.choice(last_chance)
+        
+        any_hex = next(iter(robberHexDict.keys()), None)
+        return any_hex, None
 
     def heuristic_move_robber(self, board):
         '''Function to control heuristic AI robber
@@ -182,7 +206,8 @@ class heuristicAIPlayer(player):
         '''
         #Get the best hex and player to rob
         hex_i, playerRobbed = self.choose_player_to_rob(board)
-
+        if hex_i is None:
+            return
         #Move the robber
         self.move_robber(hex_i, board, playerRobbed)
 
