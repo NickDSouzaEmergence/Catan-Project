@@ -94,6 +94,8 @@ class heuristicAIPlayer(player):
         def score_wheat(f):
             # wheat bonus, then production
             return (4 if f["has_wheat"] else 0) + 1*f["prob_sum"] + 2*f["new_res_count"] + 0.5*f["diversity"]
+        def score_speed(f):
+            return -1*f["building_speed"]
     
 
         scorers = {
@@ -101,6 +103,7 @@ class heuristicAIPlayer(player):
             "production": score_production,
             "diversity": score_diveristy,
             "wheat": score_wheat,
+            "speed": score_speed
         }
         if strat == "random":
             verts = list(possibleVertices.keys())
