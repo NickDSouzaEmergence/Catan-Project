@@ -42,7 +42,7 @@ class heuristicAIPlayer(player):
         for v in possibleVertices.keys():
             prob_sum = 0
             res_set = set()
-            wood_prob, brick_prob, wheat_prob, ore_prob, sheep_prob=0
+            wood_prob =brick_prob = wheat_prob= ore_prob= sheep_prob=0
             for adj_hex in board.boardGraph[v].adjacentHexList:
                 rtype = board.hexTileDict[adj_hex].resource.type
                 num = board.hexTileDict[adj_hex].resource.num
