@@ -28,6 +28,17 @@ class heuristicAIPlayer(player):
 
         features = {}
 
+
+        resources = {0: "WOOD", 1:"BRICK", 2:"WHEAT", 3:"SHEEP", 4:"ORE"}
+        buildings = {"road":[1,1,0,0,0], "settlement":[1,1,1,1,0], "city":[0,0,2,0,3], "card":[0,0,1,1,1]}
+
+        def building_speed(wood, brick, wheat, sheep, ore):
+            speed = 0
+            for b in buildings:
+                speed+=max(b[0]*wood, b[1]*brick, b[2]*wheat, b[3]*sheep, b[4]*ore)
+            return speed
+
+
         for v in possibleVertices.keys():
             prob_sum = 0
             res_set = set()
@@ -63,11 +74,10 @@ class heuristicAIPlayer(player):
                 "brick_freq":1/brick_prob,
                 "ore_freq":1/ore_prob,
                 "sheep_freq":1/sheep_prob,
-                "wood_freq":1/wood_prob
+                "wood_freq":1/wood_prob,
+                "building_speed": building_speed(1/wood_prob, 1/brick_prob, 1/wheat_prob, 1/sheep_prob,1/ore_prob)
             }
         
-        def building_speed():
-            roll = 0
 
         def score_default(f):
             # prob + 2*diversity + 2.5*new_res_count
