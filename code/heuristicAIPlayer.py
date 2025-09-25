@@ -28,14 +28,44 @@ class heuristicAIPlayer(player):
 
         features = {}
 
+
+        resources = {0: "WOOD", 1:"BRICK", 2:"WHEAT", 3:"SHEEP", 4:"ORE"}
+        buildings = {"road":[1,1,0,0,0], "settlement":[1,1,1,1,0], "city":[0,0,2,0,3], "card":[0,0,1,1,1]}
+
+        def building_speed(wood, brick, wheat, sheep, ore):
+            speed = 0
+            for b in buildings.values():
+                speed+=max(b[0]*wood, b[1]*brick, b[2]*wheat, b[3]*sheep, b[4]*ore)
+            return speed
+
+
         for v in possibleVertices.keys():
             prob_sum = 0
             res_set = set()
+            wood_prob =brick_prob = wheat_prob= ore_prob= sheep_prob=0
+            wood_freq = 1/(wheat_prob or float("inf"))
+            brick_freq = 1/(brick_prob or float("inf"))
+            ore_freq = 1/(ore_prob or float("inf"))
+            sheep_freq = 1/(sheep_prob or float("inf"))
+            wheat_freq = 1/(wheat_prob or float("inf"))
             for adj_hex in board.boardGraph[v].adjacentHexList:
                 rtype = board.hexTileDict[adj_hex].resource.type
+                num = board.hexTileDict[adj_hex].resource.num
                 if rtype != "DESERT":
                     res_set.add(rtype)
-                num = board.hexTileDict[adj_hex].resource.num
+                    prob = diceRoll_expectation[num]/36
+                
+                    if rtype== "WOOD":
+                        wood_prob += prob
+                    if rtype== "WHEAT":
+                        wheat_prob+=prob
+                    if rtype== "BRICK":
+                        brick_prob+=prob
+                    if rtype== "ORE":
+                        ore_prob+=prob
+                    if rtype== "SHEEP":
+                        sheep_prob+=prob
+                
                 prob_sum += diceRoll_expectation[num]
             new_res_count = sum(1 for r in res_set if r not in getattr(self, "setupResources", []))
             has_wheat = ("WHEAT" in res_set)
@@ -45,8 +75,15 @@ class heuristicAIPlayer(player):
                 "new_res_count": new_res_count,
                 "has_wheat": has_wheat,
                 "res_set": res_set,
+                "wheat_freq":wheat_freq,
+                "brick_freq":brick_freq,
+                "ore_freq":ore_freq,
+                "sheep_freq":sheep_freq,
+                "wood_freq":wood_freq,
+                "building_speed": building_speed(wood_freq, brick_freq,wheat_freq, sheep_freq,ore_freq)
             }
         
+
         def score_default(f):
             # prob + 2*diversity + 2.5*new_res_count
             return f["prob_sum"] + 2*f["diversity"] + 2.5*f["new_res_count"]
@@ -62,12 +99,16 @@ class heuristicAIPlayer(player):
         def score_wheat(f):
             # wheat bonus, then production
             return (4 if f["has_wheat"] else 0) + 1*f["prob_sum"] + 2*f["new_res_count"] + 0.5*f["diversity"]
+        def score_jsettlers(f):
+            return -1*f["building_speed"]
+    
 
         scorers = {
             "default": score_default,
             "production": score_production,
             "diversity": score_diveristy,
             "wheat": score_wheat,
+            "speed": score_jsettlers
         }
         if strat == "random":
             verts = list(possibleVertices.keys())
