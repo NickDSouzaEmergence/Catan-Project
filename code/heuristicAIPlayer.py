@@ -34,7 +34,7 @@ class heuristicAIPlayer(player):
 
         def building_speed(wood, brick, wheat, sheep, ore):
             speed = 0
-            for b in buildings:
+            for b in buildings.values():
                 speed+=max(b[0]*wood, b[1]*brick, b[2]*wheat, b[3]*sheep, b[4]*ore)
             return speed
 
@@ -43,6 +43,11 @@ class heuristicAIPlayer(player):
             prob_sum = 0
             res_set = set()
             wood_prob =brick_prob = wheat_prob= ore_prob= sheep_prob=0
+            wood_freq = 1/(wheat_prob or float("inf"))
+            brick_freq = 1/(brick_prob or float("inf"))
+            ore_freq = 1/(ore_prob or float("inf"))
+            sheep_freq = 1/(sheep_prob or float("inf"))
+            wheat_freq = 1/(wheat_prob or float("inf"))
             for adj_hex in board.boardGraph[v].adjacentHexList:
                 rtype = board.hexTileDict[adj_hex].resource.type
                 num = board.hexTileDict[adj_hex].resource.num
@@ -70,12 +75,12 @@ class heuristicAIPlayer(player):
                 "new_res_count": new_res_count,
                 "has_wheat": has_wheat,
                 "res_set": res_set,
-                "wheat_freq":1/wheat_prob,
-                "brick_freq":1/brick_prob,
-                "ore_freq":1/ore_prob,
-                "sheep_freq":1/sheep_prob,
-                "wood_freq":1/wood_prob,
-                "building_speed": building_speed(1/wood_prob, 1/brick_prob, 1/wheat_prob, 1/sheep_prob,1/ore_prob)
+                "wheat_freq":wheat_freq,
+                "brick_freq":brick_freq,
+                "ore_freq":ore_freq,
+                "sheep_freq":sheep_freq,
+                "wood_freq":wood_freq,
+                "building_speed": building_speed(wood_freq, brick_freq,wheat_freq, sheep_freq,ore_freq)
             }
         
 
@@ -94,7 +99,7 @@ class heuristicAIPlayer(player):
         def score_wheat(f):
             # wheat bonus, then production
             return (4 if f["has_wheat"] else 0) + 1*f["prob_sum"] + 2*f["new_res_count"] + 0.5*f["diversity"]
-        def score_speed(f):
+        def score_jsettlers(f):
             return -1*f["building_speed"]
     
 
@@ -103,7 +108,7 @@ class heuristicAIPlayer(player):
             "production": score_production,
             "diversity": score_diveristy,
             "wheat": score_wheat,
-            "speed": score_speed
+            "speed": score_jsettlers
         }
         if strat == "random":
             verts = list(possibleVertices.keys())
