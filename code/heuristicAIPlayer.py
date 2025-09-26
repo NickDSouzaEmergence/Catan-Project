@@ -22,6 +22,9 @@ class heuristicAIPlayer(player):
     def initial_setup(self, board, strategy=None):
         possibleVertices = board.get_setup_settlements(self)
 
+        if not possibleVertices:
+            return
+        
         strat = strategy or getattr(self, "setup_strategy", "default").lower()
         
         diceRoll_expectation = {2:1, 3:2, 4:3, 5:4, 6:5, 8:5, 9:4, 10:3, 11:2, 12:1, None:0}
@@ -112,7 +115,8 @@ class heuristicAIPlayer(player):
         }
         if strat == "random":
             verts = list(possibleVertices.keys())
-            vertexToBuild = verts[np.random.randint(0, len(verts))]
+            if verts:
+                vertexToBuild = verts[np.random.randint(0, len(verts))]
         else:
             scorer = scorers.get(strat, score_default)
             best_v, best_s = None, None
@@ -131,9 +135,10 @@ class heuristicAIPlayer(player):
         possibleRoads = board.get_setup_roads(self)
         if possibleRoads:
             edges = list(possibleRoads.keys())
-            idx = np.random.randint(0, len(edges))
-            a, b = edges[idx]
-            self.build_road(a, b, board)
+            if edges:
+                idx = np.random.randint(0, len(edges))
+                a, b = edges[idx]
+                self.build_road(a, b, board)
 
 
     def move(self, board):

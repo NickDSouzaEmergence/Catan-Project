@@ -8,7 +8,7 @@ import csv
 import time
 
 class catanAIGameHeadless:
-    def __init__(self, max_points: int = 10, seed: int | None = None, strategies=None):
+    def __init__(self, max_points: int = 10, seed: int | None = None, strategies=None, weights_map=None):
         self.board = catanBoard()
         self.maxPoints = max_points
         self.numPlayers = 4
@@ -22,7 +22,10 @@ class catanAIGameHeadless:
         self.diceStats_list = []
 
         self.playerQueue = queue.Queue(self.numPlayers)
+
         self.strategies = strategies or ["default"]*self.numPlayers
+        self.weights_map = weights_map or {}
+
         self._init_players()
         self._initial_setup()
 
@@ -31,14 +34,20 @@ class catanAIGameHeadless:
     
     def _init_players(self):
         colors = ['black', 'darkslateblue', 'magenta4', 'orange1']
-        allowed = {"default", "production", "diversity", "wheat", "random"}
         for i in range(self.numPlayers):
             name = f"player{i+1}"
             p = heuristicAIPlayer(name, colors[i])
             p.updateAI()
-            s = (self.strategies[i] if i < len(self.strategies) else "default")
-            s = (s or "default").lower()
-            p.setup_strategy = s if s in allowed else "default"
+            p.setup_strategy = self.strategies[i]
+
+            if i in self.weights_map:
+                w = self.weights_map[i]
+                p.setup_weights = {
+                    "prob_sum": float(w.get("prob_sum", 0.0)),
+                    "diversity": float(w.get("diversity", 0.0)),
+                    "new_res_count": float(w.get("new_res_count", 0.0)),
+                    "has_wheat": float(w.get("has_wheat", 0.0))
+                }
             self.playerQueue.put(p)
     
     def _initial_setup(self):
