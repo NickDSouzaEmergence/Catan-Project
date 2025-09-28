@@ -6,6 +6,7 @@ import queue
 import random
 import csv
 import time
+import copy
 
 class catanAIGameHeadless:
     def __init__(self, max_points: int = 10, seed: int | None = None, strategies=None, weights_map=None):
@@ -26,12 +27,13 @@ class catanAIGameHeadless:
         self.strategies = strategies or ["default"]*self.numPlayers
         self.weights_map = weights_map or {}
 
-        self._init_players()
-        self._initial_setup()
-
         self.last_progress_turn = 0
         self.last_vp_snapshot = [0]*self.numPlayers
     
+
+        self._init_players()
+        self._initial_setup()
+
     def _init_players(self):
         colors = ['black', 'darkslateblue', 'magenta4', 'orange1']
         for i in range(self.numPlayers):
@@ -39,6 +41,7 @@ class catanAIGameHeadless:
             p = heuristicAIPlayer(name, colors[i])
             p.updateAI()
             p.setup_strategy = self.strategies[i]
+            p.live_game=self
 
             if i in self.weights_map:
                 w = self.weights_map[i]
