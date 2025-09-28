@@ -5,6 +5,9 @@ from board import *
 from player import *
 import numpy as np
 import random
+import copy
+from mcts_setup import run_mcts_for_setup
+
 
 #Class definition for an AI player
 class heuristicAIPlayer(player):
@@ -117,6 +120,12 @@ class heuristicAIPlayer(player):
             verts = list(possibleVertices.keys())
             if verts:
                 vertexToBuild = verts[np.random.randint(0, len(verts))]
+        elif strat == "mcts":
+            print(f"MCTS for {self.name}: buildGraph['SETTLEMENTS'] = {self.buildGraph['SETTLEMENTS']}")
+            vertex_built = self.buildGraph["SETTLEMENTS"][-1] if self.buildGraph["SETTLEMENTS"] else None
+            print(f"vertex_built = {vertex_built}")
+            vertexToBuild = run_mcts_for_setup(board, possibleVertices, vertex_built)
+            
         else:
             scorer = scorers.get(strat, score_default)
             best_v, best_s = None, None

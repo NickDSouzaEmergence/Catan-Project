@@ -9,6 +9,7 @@ from player import *
 #import networkx as nx
 #import matplotlib.pyplot as plt
 import pygame
+import copy
 
 pygame.init()
 
@@ -68,7 +69,58 @@ class catanBoard(hexTile, Vertex):
 
         return None
 
-
+    @classmethod
+    def from_initial_state(cls, live_board):
+        """Create a new board instance with the same layout as the live board"""
+        b = cls.__new__(cls)  # Create instance without calling __init__
+    
+        # Copy all the basic board configuration
+        b.edgeLength = live_board.edgeLength
+        b.size = live_board.size
+        b.width = live_board.width
+        b.height = live_board.height
+        b.flat = live_board.flat
+    
+        # Copy the SAME resource list (not regenerate)
+        b.resourcesList = [Resource(r.type, r.num) for r in live_board.resourcesList]
+    
+        # Copy dev card stack
+        b.devCardStack = dict(live_board.devCardStack)
+    
+        # Recreate hex tiles with SAME resources and positions
+        b.hexTileDict = {}
+        for hex_id, orig_hex in live_board.hexTileDict.items():
+            new_hex = hexTile(hex_id, orig_hex.resource, orig_hex.coord)
+            new_hex.robber = orig_hex.robber
+            new_hex.pixelCenter = orig_hex.pixelCenter
+            b.hexTileDict[hex_id] = new_hex
+    
+        # Recreate the vertex graph structure
+        b.vertexIndexCount = 0
+        b.vertex_index_to_pixel_dict = {}
+        b.boardGraph = {}
+    
+        # Generate vertices from the hex tiles (same as in __init__)
+        for hexTile_obj in b.hexTileDict.values():
+            hexTileCorners = polygon_corners(b.flat, hexTile_obj.hex)
+            b.updateVertexGraph(hexTileCorners, hexTile_obj.index)
+        b.updateGraphEdges()
+        b.updatePorts()  # Maintain same port locations
+    
+        # Now copy colonization state from live board
+        for v_coord, vertex in live_board.boardGraph.items():
+            # Find matching vertex in new board by coordinates
+            for new_coord, new_vertex in b.boardGraph.items():
+                if (abs(new_coord.x - v_coord.x) < 0.1 and 
+                    abs(new_coord.y - v_coord.y) < 0.1):
+                    if vertex.isColonised:
+                        new_vertex.isColonised = True
+                        new_vertex.state['Settlement'] = vertex.state.get('Settlement', False)
+                        new_vertex.state['City'] = vertex.state.get('City', False)
+                        # Don't copy Player references
+                    break
+    
+        return b
     def getHexCoords(self, hexInd):
         #Dictionary to store Axial Coordinates (q, r) by hexIndex
         coordDict = {0:Axial_Point(0,0), 1:Axial_Point(0,-1), 2:Axial_Point(1,-1), 3:Axial_Point(1,0), 4:Axial_Point(0,1), 5:Axial_Point(-1,1), 6:Axial_Point(-1,0), 7:Axial_Point(0,-2), 8:Axial_Point(1,-2), 9:Axial_Point(2,-2), 10:Axial_Point(2,-1),
