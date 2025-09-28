@@ -66,7 +66,7 @@ class MCTS:
             key=lambda n: n.value / n.visits if n.visits else float('-inf')
         )
         return best_child.chosen_vertex
-def run_mcts_for_setup(sim_board, possible_vertices, vertex_built, sims=50, C=1.0, verbose=False):
+def run_mcts_for_setup(sim_board, possible_vertices, vertex_built, sims=500, C=1.0, verbose=False):
     """
     Wrapper function to run MCTS for initial placement.
     """
