@@ -28,7 +28,7 @@ class simulationPlayer(player):
         if not possibleVertices:
             return
         
-        strat = strategy or getattr(self, "setup_strategy", "default").lower()
+        strat = "random" if random.random() < 0.2 else "diversity"
         
         diceRoll_expectation = {2:1, 3:2, 4:3, 5:4, 6:5, 8:5, 9:4, 10:3, 11:2, 12:1, None:0}
 
