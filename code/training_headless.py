@@ -108,6 +108,14 @@ class trainingHeadless:
         
                      v.state['Player'] = player
                      player.buildGraph['SETTLEMENTS'].append(v_coord)  # Store coordinate, not v
+                     
+                     #Give players ze resources
+                     if len(player.buildGraph['SETTLEMENTS'])>1:
+                            last_settlement = player.buildGraph['SETTLEMENTS'][-1]
+                            for hex_id in self.board.boardGraph[last_settlement].adjacentHexList:
+                                r = self.board.hexTileDict[hex_id].resource.type
+                                if r != 'DESERT':
+                                    player.resources[r] += 1
         
                      if v.port and v.port not in player.portList:
                          player.portList.append(v.port)
